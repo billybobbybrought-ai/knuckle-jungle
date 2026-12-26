@@ -464,4 +464,4 @@ document.getElementById('vr').onclick=async()=>{wake();
   R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);cam.rotation.set(0,0,0);
   hands.forEach(h=>h.prev=null);s.addEventListener('end',()=>(panel.visible=false,cam.position.set(0,1.6,0)));}
  catch(e){msg.textContent='VR couldn’t start here. Open this file from a web host in your headset’s browser.';}};
-</script></body></html>
+document.getElementById('vr').onclick().then(()=>{msg.textContent='';});
