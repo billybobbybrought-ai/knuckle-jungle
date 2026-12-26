@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.onrender.knuckle_jungle_2.twa",
+      "sha256_cert_fingerprints": [
+        "6C:2C:8E:1D:EA:EC:71:1B:EA:73:D6:F9:11:B7:AB:DD:B3:B3:79:5C:D7:3D:8D:3A:40:FE:D0:71:6E:2D:67:95"
+      ]
+    }
+  }
+]
