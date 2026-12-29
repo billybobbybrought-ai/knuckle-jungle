@@ -35,6 +35,7 @@ wss.on('connection',(s,q)=>{
   s.on('message',m=>{let d;try{d=JSON.parse(m);}catch{return;}
     if(!d||typeof d!=='object')return;
     if(typeof d.hello==='string'){if(s.code)return;s.code=hash(d.hello);if(banned(s))return s.close(4003,'banned');
+      console.log('JOIN',name,s.code,'players in room:',room.size);
       return send(s,{t:'you',code:s.code,role:roleOf(s.code)});}
     if(!s.code)return;
     if(typeof d.voiceOn==='boolean'){s.voice=d.voiceOn;return;}
