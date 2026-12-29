@@ -47,6 +47,7 @@ const Online={join(name){return new Promise((ok,fail)=>{
  const api={presence(d){if(ws.readyState===1&&ws.bufferedAmount<8192)ws.send(JSON.stringify(d));return Promise.resolve();},
   peers(){return me?[{peer:me,sameTab:true,kind:'viewer',presence:{}},...[...peers].map(([peer,presence])=>({peer,kind:'viewer',presence}))]:[];},
   admin(a){if(ws.readyState===1)ws.send(JSON.stringify({admin:a}));},
+  send(o){if(ws.readyState===1&&ws.bufferedAmount<16000)ws.send(JSON.stringify(o));},
   report(r){if(ws.readyState===1)ws.send(JSON.stringify({report:r}));},
   leave(){left=true;ws.close();}};
  (function open(){ws=new WebSocket(url);
@@ -54,7 +55,9 @@ const Online={join(name){return new Promise((ok,fail)=>{
   ws.onmessage=e=>{const m=JSON.parse(e.data);
    if(m.t==='you'){myCode=m.code;myRole=m.role;
     if(myRole==='owner'){let l={};try{l=JSON.parse(localStorage.getItem('mosslists'))||{};}catch(x){}ws.send(JSON.stringify({sync:l}));}
-    onRole();return;}
+    onRole();if(voiceOn)api.send({voiceOn:true});return;}
+   if(m.t==='v'){hear(m.id,m.a);return;}
+   if(m.t==='tokens'){gotTokens(m.n);return;}
    if(m.t==='lists'){try{localStorage.setItem('mosslists',JSON.stringify({roles:m.roles,bans:m.bans}));}catch(x){}return;}
    if(m.t==='hi'){me=m.id;peers.clear();m.peers.forEach(i=>peers.set(i,{}));if(!done){done=true;ok(api);}}
    else if(m.t==='leave')peers.delete(m.id);else if(m.t==='p')peers.set(m.id,{...m.d,role:m.role,code:m.code});
@@ -366,7 +369,7 @@ const ITEMS={party:['Party hat',100,'head'],phones:['Headphones',200,'head'],top
 let wallet={t:0,day:'',own:[],wear:{}};try{Object.assign(wallet,JSON.parse(localStorage.getItem('mossshop'))||{});}catch(e){}
 const stamp=()=>[...JSON.stringify([wallet.t,wallet.day,wallet.own,wallet.wear])].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);
 if(wallet.sum!==undefined&&wallet.sum!==stamp())Object.assign(wallet,{t:0,own:[],wear:{}});
-setInterval(()=>{if(!owner)for(const k in own)own[k]=false;},500);
+setInterval(()=>{if(!owner)for(const k in own)if(myRole!=='mod'||k==='god')own[k]=false;},500);
 function save(){wallet.sum=stamp();try{localStorage.setItem('mossshop',JSON.stringify(wallet));}catch(e){}}
 function make(id){const g=new T.Group(),add=(geo,c,x,y,z)=>{const m=new T.Mesh(geo,new T.MeshPhongMaterial({color:c,shininess:70,specular:'#555'}));if(c==='#ffc93c'||c==='#ffd257')m.material.emissive.set('#4a3000');m.position.set(x,y,z);g.add(m);return m;},cy=(a,b,h)=>new T.CylinderGeometry(a,b,h,16);
  if(id==='party'){add(cy(0,.1,.26),'#ff5fa2',0,.36,-.02);add(SPH,'#ffe45c',0,.5,-.02).scale.setScalar(.035);}
@@ -434,9 +437,28 @@ shop();daily();setInterval(daily,60000);
 addEventListener('pointerup',e=>{if(map!==6||e.target!==R.domElement||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=new T.Raycaster();r.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);const it=shelf.find(x=>r.intersectObject(x.holder,true).length);if(it)take(it.id);});
 bots.forEach(b=>b.body.children[0].add(make('santa')));
 let an=null,mouth=0;const wave=new Uint8Array(256),micBtn=document.getElementById('mic');
-micBtn.onclick=async()=>{micBtn.blur();if(an)return;try{const st=await navigator.mediaDevices.getUserMedia({audio:true});wake();an=ac.createAnalyser();an.fftSize=256;ac.createMediaStreamSource(st).connect(an);micBtn.textContent='Mic on';}catch(e){micBtn.textContent='Mic unavailable (hold V or B)';}};
+micBtn.onclick=async()=>{micBtn.blur();if(an)return;try{const st=await navigator.mediaDevices.getUserMedia({audio:true});wake();an=ac.createAnalyser();an.fftSize=256;const src=ac.createMediaStreamSource(st);src.connect(an);startVoice(src);micBtn.textContent='Mic on';}catch(e){micBtn.textContent='Mic unavailable (hold V or B)';}};
 // In the headset, pulling a trigger or grip wakes audio and retries the mic
 for(const i of[0,1])for(const e of['selectstart','squeezestart'])R.xr.getController(i).addEventListener(e,()=>{wake();if(!an)micBtn.onclick();});
+// Voice chat goes through your server, so players never see each other's IP address. Off until you turn it on.
+var voiceOn=false,hang=0;const RATE=12000,playAt=new Map();
+function toLaw(v){const m=Math.log1p(255*Math.min(1,Math.abs(v)))/Math.log(256);return (v<0?128:0)|Math.round(m*127);}
+function fromLaw(b){const v=Math.expm1((b&127)/127*Math.log(256))/255;return b&128?-v:v;}
+function startVoice(src){const p=ac.createScriptProcessor(2048,1,1),quiet=ac.createGain(),step=ac.sampleRate/RATE;quiet.gain.value=0;
+ p.onaudioprocess=e=>{if(!voiceOn||!net)return;const a=e.inputBuffer.getChannelData(0);let sum=0;for(const v of a)sum+=v*v;
+  if(Math.sqrt(sum/a.length)>.015)hang=6;if(hang<=0)return;hang--;let out='';
+  for(let i=0;i<Math.floor(a.length/step);i++){const from=Math.floor(i*step),to=Math.floor((i+1)*step);let t=0;for(let j=from;j<to;j++)t+=a[j];out+=String.fromCharCode(toLaw(t/(to-from)));}
+  net.send({voice:btoa(out)});};
+ src.connect(p);p.connect(quiet);quiet.connect(ac.destination);}
+function hear(id,data){const a=others.get(id);if(!voiceOn||!ac||!a||!a.g.visible)return;
+ const vol=Math.max(0,Math.min(1,1-(a.g.position.distanceTo(cam.position.clone().add(rig.position))-3)/15));if(!vol)return;
+ let raw;try{raw=atob(data);}catch(e){return;}if(!raw.length)return;
+ const buf=ac.createBuffer(1,raw.length,RATE),ch=buf.getChannelData(0);for(let i=0;i<raw.length;i++)ch[i]=fromLaw(raw.charCodeAt(i));
+ let at=Math.max(playAt.get(id)||0,ac.currentTime+.08);if(at>ac.currentTime+.6)return;
+ const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=vol;s.buffer=buf;s.connect(g);g.connect(ac.destination);s.start(at);playAt.set(id,at+buf.duration);api_heard++;}
+var api_heard=0;
+function toggleVoice(){voiceOn=!voiceOn;if(voiceOn){wake();if(!an)micBtn.onclick();}net?.send({voiceOn});say2(voiceOn?'Voice chat on':'Voice chat off');}
+function gotTokens(n){wallet.t=Math.min(999999,wallet.t+(+n||0));save();shop('You got '+(+n||0)+' tokens!');say2('You got '+(+n||0)+' tokens!',4000);}
 function talk(){let v=0;if(an){an.getByteTimeDomainData(wave);v=Math.min(1,Math.max(0,Math.sqrt(wave.reduce((t,x)=>t+(x-128)**2,0)/wave.length)/128-.02)*9);}
  if(keys.KeyV||hands.some(h=>h.side==='right'&&h.pad?.buttons[5]?.pressed))v=.3+.7*Math.abs(Math.sin(performance.now()/90));mouth+=(v-mouth)*.5;}
 function lips(head,v){const m=head.userData.mouth;m.scale.y=.008+v*.045;m.position.y=-.105-v*.022;}
@@ -476,8 +498,8 @@ function groups(){if(modPage)return modGroups();
  g.push([['Server 1','Server 2','Server 3'],sv-1,i=>{sv=i+1;code='';setMode(mode);}]);
  g.push([MAPS.map(m=>m.name),map,tp]);
  const staff=myRole==='owner'||myRole==='mod';
- g.push([['Block nearest','Report nearest','Unblock all',...(staff?['Mod menu']:[])],-1,i=>{if(i===3){modPage=true;pick();}else safe(i);}]);
- if(owner){const k=Object.keys(own);g.push([['Fly','Speed','Super jump','Low gravity','No tag'],k.map(n=>own[n]),i=>{own[k[i]]=!own[k[i]];pick();}]);}return g;}
+ g.push([['Block nearest','Report nearest','Unblock all',voiceOn?'Voice on':'Voice off',...(staff?['Mod menu']:[])],-1,i=>{if(i===4){modPage=true;pick();}else if(i===3)toggleVoice();else safe(i);}]);
+ if(owner||myRole==='mod'){const k=Object.keys(own).filter(n=>owner||n!=='god');g.push([['Fly','Speed','Super jump','Low gravity','No tag'].slice(0,k.length),k.map(n=>own[n]),i=>{own[k[i]]=!own[k[i]];pick();}]);}return g;}
 let cells=[];
 // Block and report
 let uid='',blocked=[],safety='';try{uid=localStorage.getItem('mossid')||'';blocked=JSON.parse(localStorage.getItem('mossblock'))||[];}catch(e){}
@@ -491,9 +513,9 @@ function act(kind,role){if(kind==='unban'){net?.admin({act:'unban'});return say2
  if(n.a.role==='owner'||(myRole==='mod'&&n.a.role==='mod'))return say2('You can’t do that to them');
  if(kind==='ban'&&!(arm===n.id)){arm=n.id;setTimeout(()=>arm=0,4000);return say2('Press Ban again to ban '+nm,4000);}
  arm=0;net?.admin({act:kind,id:n.id,role});
- say2((kind==='kick'?'Kicked ':kind==='ban'?'Banned ':role==='mod'?'Mod given to ':role==='tester'?'Tester given to ':'Tag removed from ')+nm);}
+ say2((kind==='kick'?'Kicked ':kind==='ban'?'Banned ':kind==='tokens'?'Gave 100 tokens to ':role==='mod'?'Mod given to ':role==='tester'?'Tester given to ':'Tag removed from ')+nm);}
 function modGroups(){const g=[[['Kick nearest','Ban nearest'],-1,i=>act(i?'ban':'kick')]];
- if(myRole==='owner'){g.push([['Make mod','Make tester','Remove tag'],-1,i=>act('role',['mod','tester',''][i])]);g.push([['Unban all'],-1,()=>act('unban')]);}
+ if(myRole==='owner'){g.push([['Make mod','Make tester','Remove tag'],-1,i=>act('role',['mod','tester',''][i])]);g.push([['Unban all','Give 100 tokens'],-1,i=>act(i?'tokens':'unban')]);}
  g.push([['Back'],-1,()=>{modPage=false;pick();}]);return g;}
 function nearest(){const me=cam.position.clone().add(rig.position);let best=null,bd=1e9;for(const[id,a]of others){const d=a.g.position.distanceTo(me);if(a.g.visible&&d<bd){bd=d;best={id,a};}}return best;}
 function safe(i){if(i===2){blocked=[];safety='Everyone unblocked';}else{const n=nearest();

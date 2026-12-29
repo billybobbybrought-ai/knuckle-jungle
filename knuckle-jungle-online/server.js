@@ -37,6 +37,10 @@ wss.on('connection',(s,q)=>{
     if(typeof d.hello==='string'){if(s.code)return;s.code=hash(d.hello);if(banned(s))return s.close(4003,'banned');
       return send(s,{t:'you',code:s.code,role:roleOf(s.code)});}
     if(!s.code)return;
+    if(typeof d.voiceOn==='boolean'){s.voice=d.voiceOn;return;}
+    if(typeof d.voice==='string'){const now=Date.now();if(now-(s.vt||0)>1000){s.vt=now;s.vn=0;}
+      if(!s.voice||d.voice.length>3000||++s.vn>40)return;
+      for(const[k,o]of room)if(k!==id&&o.voice&&o.bufferedAmount<32000)send(o,{t:'v',id,a:d.voice});return;}
     const me=roleOf(s.code);
     if(d.sync){if(me!=='owner')return;
       for(const[c,r]of[].concat(d.sync.roles||[]).slice(0,100))if(isCode(c)&&(r==='mod'||r==='tester'))roles.set(c,r);
@@ -49,6 +53,7 @@ wss.on('connection',(s,q)=>{
       console.log('ADMIN',JSON.stringify({time:new Date().toISOString(),by:s.code,act,role,target:t.code}));
       if(act==='kick')t.close(4001,'kicked');
       else if(act==='ban'){bans.set(t.code,t.ip);roles.delete(t.code);enforce();tellOwners();}
+      else if(act==='tokens'&&me==='owner')send(t,{t:'tokens',n:100});
       else if(act==='role'&&me==='owner'){if(role==='mod'||role==='tester')roles.set(t.code,role);else roles.delete(t.code);send(t,{t:'you',code:t.code,role:roleOf(t.code)});tellOwners();}
       return;}
     if(d.report){const now=Date.now();if(now-(s.reported||0)<5000)return;s.reported=now;
