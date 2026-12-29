@@ -435,6 +435,8 @@ addEventListener('pointerup',e=>{if(map!==6||e.target!==R.domElement||!down||Mat
 bots.forEach(b=>b.body.children[0].add(make('santa')));
 let an=null,mouth=0;const wave=new Uint8Array(256),micBtn=document.getElementById('mic');
 micBtn.onclick=async()=>{micBtn.blur();if(an)return;try{const st=await navigator.mediaDevices.getUserMedia({audio:true});wake();an=ac.createAnalyser();an.fftSize=256;ac.createMediaStreamSource(st).connect(an);micBtn.textContent='Mic on';}catch(e){micBtn.textContent='Mic unavailable (hold V or B)';}};
+// In the headset, pulling a trigger or grip wakes audio and retries the mic
+for(const i of[0,1])for(const e of['selectstart','squeezestart'])R.xr.getController(i).addEventListener(e,()=>{wake();if(!an)micBtn.onclick();});
 function talk(){let v=0;if(an){an.getByteTimeDomainData(wave);v=Math.min(1,Math.max(0,Math.sqrt(wave.reduce((t,x)=>t+(x-128)**2,0)/wave.length)/128-.02)*9);}
  if(keys.KeyV||hands.some(h=>h.side==='right'&&h.pad?.buttons[5]?.pressed))v=.3+.7*Math.abs(Math.sin(performance.now()/90));mouth+=(v-mouth)*.5;}
 function lips(head,v){const m=head.userData.mouth;m.scale.y=.008+v*.045;m.position.y=-.105-v*.022;}
@@ -456,7 +458,7 @@ function loading(){if(loadStart<0)return false;const now=performance.now(),head=
   loadScreen.add(dark,card);scene.add(loadScreen);}
  loadScreen.position.copy(head);const k=Math.min(1,(now-loadStart)/5000);drawLoading(k);
  if(now-loadStart<5500)return true;
- scene.remove(loadScreen);loadStart=-1;return false;}
+ scene.remove(loadScreen);loadStart=-1;micBtn.onclick();return false;}
 const clock=new T.Clock();let padCool=0;
 R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.033)||.016;
  if(R.xr.isPresenting&&loading()){R.render(scene,cam);return;}
@@ -502,7 +504,7 @@ function safe(i){if(i===2){blocked=[];safety='Everyone unblocked';}else{const n=
 function pick(){const box=document.getElementById('groups'),x=mc.getContext('2d');cells=[];x.fillStyle='#1b2147';x.fillRect(0,0,768,640);x.font='bold 18px system-ui';x.textAlign='center';
  const cell=(t,l,y,w,on,fn)=>{x.fillStyle=on?'#ffb347':'#4a5590';x.fillRect(l+6,y,w-12,90);x.fillStyle=on?'#1b1b2f':'#fff';t.split(' ').forEach((v,j,a)=>x.fillText(v,l+w/2,y+52+(j-(a.length-1)/2)*22));cells.push({l,y,w,fn});};
  box.replaceChildren(...groups().map(([names,cur,fn],r)=>{const d=document.createElement('p');names.forEach((n,i)=>{const on=Array.isArray(cur)?cur[i]:i===cur;const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',on);b.onclick=()=>fn(i);d.append(b);cell(n,i*768/names.length,20+r*105,768/names.length,on,()=>fn(i));});return d;}));
- const top=safety||(myCode?'My code: '+myCode:'Not connected yet');x.fillStyle='#ffd257';x.fillText(top,384,16);
+ const top=safety||(myCode?'My code: '+myCode:'Not connected yet')+(an&&ac.state==='running'?' · Mic on':' · Mic off');x.fillStyle='#ffd257';x.fillText(top,384,16);
  const info=document.createElement('p');info.textContent=top;box.append(info);
  cell('Close menu',192,540,384,false,()=>panel.visible=false);mt.needsUpdate=true;}
 function openMenu(){const f=V(0,0,-1).applyQuaternion(cam.quaternion);f.y=0;f.normalize();panel.position.copy(cam.position).addScaledVector(f,1.4);panel.rotation.set(0,Math.atan2(-f.x,-f.z),0);panel.visible=true;pick();}
